@@ -1,0 +1,146 @@
+#include <iostream>
+#include <queue>
+#include <limits>
+using namespace std;
+
+struct Edge {
+    int destination;
+    double reliability;
+};
+
+struct Node {
+    int id;
+    Edge connections[5];
+    int connectionCount;
+};
+
+struct Graph {
+    Node vertices[11];
+    int vertexCount;
+};
+
+double SimpleLog(double x) {
+    double y = (x - 1) / (x + 1);
+    double y2 = y * y;
+    return 2 * y * (1 + y2 / 3 + (y2 * y2) / 5);
+}
+
+double SimpleExp(double x) {
+    double result = 1;
+    double term = 1;
+    for (int i = 1; i < 10; i++) {
+        term *= x / i;
+        result += term;
+    }
+    return result;
+}
+
+Graph InitializeGraph() {
+    Graph graph;
+    graph.vertexCount = 10;
+
+    for (int i = 0; i <= 10; i++) {
+        graph.vertices[i].id = i;
+        graph.vertices[i].connectionCount = 0;
+    }
+
+    int data[][3] = {
+        {1, 2, 20}, {1, 3, 90}, {1, 9, 90},
+        {2, 7, 80}, {2, 3, 10},
+        {3, 5, 10}, {3, 4, 10}, {3, 7, 35},
+        {4, 8, 25},
+        {5, 4, 10},
+        {6, 10, 50},
+        {7, 6, 35}, {7, 5, 10},
+        {8, 10, 40},
+        {9, 4, 10}
+    };
+
+    int edges = sizeof(data) / sizeof(data[0]);
+    for (int i = 0; i < edges; i++) {
+        int u = data[i][0];
+        int v = data[i][1];
+        double r = data[i][2] / 100.0;
+        int idx = graph.vertices[u].connectionCount++;
+        graph.vertices[u].connections[idx] = {v, r};
+    }
+    return graph;
+}
+
+pair<double, int*> FindMostReliablePath(const Graph& graph, int source, int destination) {
+    int n = graph.vertexCount + 1;
+    double cost[11];
+    int predecessor[11];
+    bool visited[11];
+
+    for (int i = 0; i < n; i++) {
+        cost[i] = numeric_limits<double>::infinity();
+        predecessor[i] = -1;
+        visited[i] = false;
+    }
+
+    struct NodeState {
+        double c;
+        int node;
+        bool operator>(const NodeState& other) const { return c > other.c; }
+    };
+
+    priority_queue<NodeState, deque<NodeState>, greater<NodeState>> pq;
+    cost[source] = 0.0;
+    pq.push({0.0, source});
+
+    while (!pq.empty()) {
+        auto current = pq.top();
+        pq.pop();
+        int u = current.node;
+        if (visited[u]) continue;
+        visited[u] = true;
+
+        for (int i = 0; i < graph.vertices[u].connectionCount; i++) {
+            int v = graph.vertices[u].connections[i].destination;
+            double r = graph.vertices[u].connections[i].reliability;
+            double weight = -SimpleLog(r);
+            if (cost[u] + weight < cost[v]) {
+                cost[v] = cost[u] + weight;
+                predecessor[v] = u;
+                pq.push({cost[v], v});
+            }
+        }
+    }
+
+    static int path[20];
+    int pathLen = 0;
+    if (cost[destination] == numeric_limits<double>::infinity()) return {0.0, path};
+
+    for (int v = destination; v != -1; v = predecessor[v]) path[pathLen++] = v;
+
+    for (int i = 0; i < pathLen / 2; i++) swap(path[i], path[pathLen - i - 1]);
+
+    double reliability = SimpleExp(-cost[destination]);
+    return {reliability, path};
+}
+
+void PrintPathResult(int source, int destination, double reliability, int* path) {
+    cout << "\nMost Reliable Path from " << source << " to " << destination << ":\n";
+    if (reliability == 0.0) {
+        cout << "No path exists.\n";
+        return;
+    }
+    cout << "Path: ";
+    for (int i = 0; path[i] != 0 && i < 20; i++) {
+        cout << path[i];
+        if (path[i + 1] != 0) cout << " -> ";
+        else break;
+    }
+    cout << "\nReliability: " << reliability << "\n";
+}
+
+int main() {
+    Graph graph = InitializeGraph();
+    int source = (rand() % 9) + 1;
+    int destination = (rand() % 10) + source;
+    cout << source << " " << destination;
+    auto result = FindMostReliablePath(graph, source, destination);
+    PrintPathResult(source, destination, result.first, result.second);
+    return 0;
+}
